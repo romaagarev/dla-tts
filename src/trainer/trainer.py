@@ -1,11 +1,7 @@
-from pathlib import Path
-
-import pandas as pd
 import torch
 
 from src.logger.utils import plot_spectrogram
 from src.metrics.tracker import MetricTracker
-from src.metrics.utils import calc_cer, calc_wer
 from src.trainer.base_trainer import BaseTrainer
 
 
@@ -80,7 +76,9 @@ class Trainer(BaseTrainer):
             metrics.update(loss_name, batch[loss_name].item())
 
         for met in metric_funcs:
-            metrics.update(met.name, met(**batch))
+            metrics.update(
+                met.name, met(**batch), n=batch["generated_audio"].shape[0]
+            )
         return batch
 
     def _log_batch(self, batch_idx, batch, mode="train"):

@@ -34,14 +34,23 @@ def main(config):
         device = config.trainer.device
 
     # setup text_encoder
-    text_encoder = instantiate(config.text_encoder)
+    text_encoder = (
+        instantiate(config.text_encoder)
+        if config.get("text_encoder") is not None
+        else None
+    )
 
     # setup data_loader instances
     # batch_transforms should be put on device
-    dataloaders, batch_transforms = get_dataloaders(config, text_encoder, device)
+    dataloaders, batch_transforms = get_dataloaders(config, device)
+    acoustic_model = (
+        instantiate(config.acoustic_model, device=device)
+        if config.get("acoustic_model") is not None
+        else None
+    )
 
     # build model architecture, then print to console
-    model = instantiate(config.model, n_tokens=len(text_encoder)).to(device)
+    model = instantiate(config.model).to(device)
     logger.info(model)
 
     # get function handles of loss and metrics
@@ -50,19 +59,27 @@ def main(config):
     metrics = {"train": [], "inference": []}
     for metric_type in ["train", "inference"]:
         for metric_config in config.metrics.get(metric_type, []):
-            # use text_encoder in metrics
+            metric_kwargs = {"text_encoder": text_encoder} if text_encoder else {}
             metrics[metric_type].append(
-                instantiate(metric_config, text_encoder=text_encoder)
+                instantiate(metric_config, device=device, **metric_kwargs)
             )
 
     # build optimizer, learning rate scheduler
     trainable_params = filter(lambda p: p.requires_grad, model.parameters())
     optimizer = instantiate(config.optimizer, params=trainable_params)
-    lr_scheduler = instantiate(config.lr_scheduler, optimizer=optimizer)
 
     # epoch_len = number of iterations for iteration-based training
     # epoch_len = None or len(dataloader) for epoch-based training
     epoch_len = config.trainer.get("epoch_len")
+    steps_per_epoch = epoch_len if epoch_len is not None else len(dataloaders["train"])
+    lr_scheduler_config = dict(config.lr_scheduler)
+    warmup_epochs = lr_scheduler_config.pop("warmup_epochs")
+    lr_scheduler = instantiate(
+        lr_scheduler_config,
+        optimizer=optimizer,
+        num_warmup_steps=warmup_epochs * steps_per_epoch,
+        num_training_steps=config.trainer.n_epochs * steps_per_epoch,
+    )
 
     trainer = Trainer(
         model=model,
@@ -78,6 +95,7 @@ def main(config):
         logger=logger,
         writer=writer,
         batch_transforms=batch_transforms,
+        acoustic_model=acoustic_model,
         skip_oom=config.trainer.get("skip_oom", True),
     )
 
