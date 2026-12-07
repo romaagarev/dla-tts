@@ -25,6 +25,7 @@ class Inferencer(BaseTrainer):
         metrics=None,
         batch_transforms=None,
         skip_model_load=False,
+        acoustic_model=None,
     ):
         """
         Initialize the Inferencer.
@@ -48,6 +49,7 @@ class Inferencer(BaseTrainer):
                 pre-trained checkpoint path. Set this argument to True if
                 the model desirable weights are defined outside of the
                 Inferencer Class.
+            acoustic_model (nn.Module | None): frozen model for text conditioning.
         """
         assert (
             skip_model_load or config.inferencer.get("from_pretrained") is not None
@@ -60,6 +62,7 @@ class Inferencer(BaseTrainer):
 
         self.model = model
         self.batch_transforms = batch_transforms
+        self.acoustic_model = acoustic_model
 
         self.text_encoder = text_encoder
 
@@ -124,6 +127,9 @@ class Inferencer(BaseTrainer):
         # and task pipeline
 
         batch = self.move_batch_to_device(batch)
+        batch = self.evaluation_dataloaders[part].preprocess_batch(
+            batch, self.acoustic_model
+        )
         batch = self.transform_batch(batch)  # transform batch on device -- faster
 
         outputs = self.model(**batch)

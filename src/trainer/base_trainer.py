@@ -31,6 +31,7 @@ class BaseTrainer:
         epoch_len=None,
         skip_oom=True,
         batch_transforms=None,
+        acoustic_model=None,
     ):
         """
         Args:
@@ -56,6 +57,7 @@ class BaseTrainer:
             batch_transforms (dict[Callable] | None): transforms that
                 should be applied on the whole batch. Depend on the
                 tensor name.
+            acoustic_model (nn.Module | None): frozen model for text conditioning.
         """
         self.is_train = True
 
@@ -67,6 +69,7 @@ class BaseTrainer:
 
         self.logger = logger
         self.log_step = config.trainer.get("log_step", 50)
+        self.eval_step = config.trainer.get("eval_step", 1)
 
         self.model = model
         self.criterion = criterion
@@ -74,9 +77,11 @@ class BaseTrainer:
         self.lr_scheduler = lr_scheduler
         self.text_encoder = text_encoder
         self.batch_transforms = batch_transforms
+        self.acoustic_model = acoustic_model
 
         # define dataloaders
         self.train_dataloader = dataloaders["train"]
+        self.train_preprocessor = self.train_dataloader.preprocess_batch
         if epoch_len is None:
             # epoch-based training
             self.epoch_len = len(self.train_dataloader)
@@ -179,9 +184,11 @@ class BaseTrainer:
 
             # evaluate model performance according to configured metric,
             # save best checkpoint as model_best
-            best, stop_process, not_improved_count = self._monitor_performance(
-                logs, not_improved_count
-            )
+            best, stop_process = False, False
+            if epoch % self.eval_step == 0:
+                best, stop_process, not_improved_count = self._monitor_performance(
+                    logs, not_improved_count
+                )
 
             if epoch % self.save_period == 0 or best:
                 self._save_checkpoint(epoch, save_best=best, only_best=True)
@@ -212,6 +219,7 @@ class BaseTrainer:
                 batch = self.process_batch(
                     batch,
                     metrics=self.train_metrics,
+                    preprocess_batch=self.train_preprocessor,
                 )
             except torch.cuda.OutOfMemoryError as e:
                 if self.skip_oom:
@@ -246,9 +254,12 @@ class BaseTrainer:
         logs = last_train_metrics
 
         # Run val/test
-        for part, dataloader in self.evaluation_dataloaders.items():
-            val_logs = self._evaluation_epoch(epoch, part, dataloader)
-            logs.update(**{f"{part}_{name}": value for name, value in val_logs.items()})
+        if epoch % self.eval_step == 0:
+            for part, dataloader in self.evaluation_dataloaders.items():
+                val_logs = self._evaluation_epoch(epoch, part, dataloader)
+                logs.update(
+                    **{f"{part}_{name}": value for name, value in val_logs.items()}
+                )
 
         return logs
 
@@ -275,6 +286,7 @@ class BaseTrainer:
                 batch = self.process_batch(
                     batch,
                     metrics=self.evaluation_metrics,
+                    preprocess_batch=dataloader.preprocess_batch,
                 )
             self.writer.set_step(epoch * self.epoch_len, part)
             self._log_scalars(self.evaluation_metrics)

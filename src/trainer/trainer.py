@@ -14,13 +14,10 @@ class Trainer(BaseTrainer):
     Trainer class. Defines the logic of batch logging and processing.
     """
 
-    def process_batch(self, batch, metrics: MetricTracker):
+    def process_batch(self, batch, metrics: MetricTracker, preprocess_batch):
         """
         Run batch through the model, compute metrics, compute loss,
         and do training step (during training stage).
-
-        The function expects that criterion aggregates all losses
-        (if there are many) into a single one defined in the 'loss' key.
 
         Args:
             batch (dict): dict-based batch containing the data from
@@ -34,21 +31,45 @@ class Trainer(BaseTrainer):
                 model outputs, and losses.
         """
         batch = self.move_batch_to_device(batch)
-        batch = self.transform_batch(batch)  # transform batch on device -- faster
+        batch = preprocess_batch(batch, self.acoustic_model)
+        batch = self.transform_batch(batch)
 
         metric_funcs = self.metrics["inference"]
         if self.is_train:
             metric_funcs = self.metrics["train"]
-            self.optimizer.zero_grad()
+            self.optimizer.zero_grad(set_to_none=True)
 
-        outputs = self.model(**batch)
-        batch.update(outputs)
+        generated_audio = self.model["generator"](batch["spectrogram"])
+        batch.update(preprocess_batch.process_generated_audio(generated_audio))
 
-        all_losses = self.criterion(**batch)
-        batch.update(all_losses)
+        discriminator_losses = self.criterion(
+            audio=batch["audio"],
+            generated_audio=batch["generated_audio"],
+            mpd=self.model["mpd"],
+            msd=self.model["msd"],
+            step="discriminator",
+        )
+        batch.update(discriminator_losses)
 
         if self.is_train:
-            batch["loss"].backward()  # sum of all losses is always called loss
+            discriminator_losses["loss"].backward()
+            self._clip_grad_norm()
+            self.optimizer.step()
+            self.optimizer.zero_grad(set_to_none=True)
+
+        generator_losses = self.criterion(
+            audio=batch["audio"],
+            generated_audio=batch["generated_audio"],
+            mpd=self.model["mpd"],
+            msd=self.model["msd"],
+            step="generator",
+            spectrogram=batch["target_spectrogram"],
+            generated_spectrogram=batch["generated_spectrogram"],
+        )
+        batch.update(generator_losses)
+
+        if self.is_train:
+            generator_losses["loss"].backward()
             self._clip_grad_norm()
             self.optimizer.step()
             if self.lr_scheduler is not None:
@@ -78,19 +99,22 @@ class Trainer(BaseTrainer):
         # such as audio, text or images, for example
 
         # logging scheme might be different for different partitions
-        if mode == "train":  # the method is called only every self.log_step steps
-            self.log_spectrogram(batch["spectrogram"][0])
-        else:
-            # Log Stuff
-            self.log_spectrogram(batch["spectrogram"][0])
-            # self.log_predictions(**batch)
-            self.log_audio(
-                audio=batch["audio"][0],
-                audio_length=batch["audio_length"][0],
-                sample_rate=batch["sample_rate"],
-                name=batch["name"],
-            )
-            self.log_text(batch["text"][0])
+        self.log_spectrogram(batch["spectrogram"][0])
+        # self.log_predictions(**batch)
+        self.log_audio(
+            audio=batch["audio"][0],
+            audio_length=batch["audio_length"][0],
+            sample_rate=batch["sample_rate"],
+            name=batch["name"],
+        )
+        self.log_text(batch["text"][0])
+
+        self.log_audio(
+            audio=batch["generated_audio"][0],
+            audio_length=batch["audio_length"][0],
+            sample_rate=batch["sample_rate"],
+            name=f"{batch['name']}_generated",
+        )
 
     @torch.no_grad()
     def log_audio(self, audio, audio_length, sample_rate, name):
