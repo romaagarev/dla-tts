@@ -554,3 +554,15 @@ class BaseTrainer:
             self.model.load_state_dict(checkpoint["state_dict"])
         else:
             self.model.load_state_dict(checkpoint)
+
+        if self.config.trainer.get("load_pretrained_optimizer", False):
+            group_options: list[dict[str, object]] = [
+                {key: value for key, value in group.items() if key != "params"}
+                for group in self.optimizer.param_groups
+            ]
+            self.optimizer.load_state_dict(checkpoint["optimizer"])
+            for group, options in zip(self.optimizer.param_groups, group_options):
+                parameters = group["params"]
+                group.clear()
+                group.update(options)
+                group["params"] = parameters
