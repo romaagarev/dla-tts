@@ -63,7 +63,6 @@ class MOSMetric(BaseMetric):
                 spectrogram, ref=1.0, amin=1e-4, top_db=80.0
             )
             spectrogram, _ = segment_specs(
-                None,
                 spectrogram,
                 self.config["ms_seg_length"],
                 self.config["ms_seg_hop_length"],
