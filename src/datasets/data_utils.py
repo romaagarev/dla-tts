@@ -2,6 +2,7 @@ from itertools import repeat
 
 from hydra.utils import instantiate
 
+from src.datasets.batch_preprocessor import BatchPreprocessor
 from src.datasets.collate import collate_fn
 from src.utils.init_utils import set_worker_seed
 
@@ -43,15 +44,13 @@ def move_batch_transforms_to_device(batch_transforms, device):
                 transforms[transform_name] = transforms[transform_name].to(device)
 
 
-def get_dataloaders(config, text_encoder, device):
+def get_dataloaders(config, device):
     """
     Create dataloaders for each of the dataset partitions.
     Also creates instance and batch transforms.
 
     Args:
         config (DictConfig): hydra experiment config.
-        text_encoder (CTCTextEncoder): instance of the text encoder
-            for the datasets.
         device (str): device to use for batch transforms.
     Returns:
         dataloaders (dict[DataLoader]): dict containing dataloader for a
@@ -66,11 +65,14 @@ def get_dataloaders(config, text_encoder, device):
 
     # dataloaders init
     dataloaders = {}
+    dataloader_config = dict(config.dataloader)
+    segment_size = dataloader_config.pop("segment_size", 44032)
+    context_frames = dataloader_config.pop("context_frames", 16)
     for dataset_partition in config.datasets.keys():
         # dataset partition init
-        dataset = instantiate(
-            config.datasets[dataset_partition], text_encoder=text_encoder
-        )  # instance transforms are defined inside
+        dataset_config = dict(config.datasets[dataset_partition])
+        instance_transforms = instantiate(dataset_config.pop("instance_transforms"))
+        dataset = instantiate(dataset_config)
 
         assert config.dataloader.batch_size <= len(dataset), (
             f"The batch size ({config.dataloader.batch_size}) cannot "
@@ -78,13 +80,20 @@ def get_dataloaders(config, text_encoder, device):
         )
 
         partition_dataloader = instantiate(
-            config.dataloader,
+            dataloader_config,
             dataset=dataset,
             collate_fn=collate_fn,
             drop_last=(dataset_partition == "train"),
             shuffle=(dataset_partition == "train"),
             worker_init_fn=set_worker_seed,
         )
+        partition_dataloader.preprocess_batch = BatchPreprocessor(
+            dataset,
+            instance_transforms,
+            segment_size=segment_size,
+            context_frames=context_frames,
+            random_crop=(dataset_partition == "train"),
+        ).to(device)
         dataloaders[dataset_partition] = partition_dataloader
 
     return dataloaders, batch_transforms

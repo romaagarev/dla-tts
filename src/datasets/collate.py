@@ -1,4 +1,5 @@
 import torch
+from torch.nn.utils.rnn import pad_sequence
 
 
 def collate_fn(dataset_items: list[dict]):
@@ -14,4 +15,12 @@ def collate_fn(dataset_items: list[dict]):
             of the tensors.
     """
 
-    pass  # TODO
+    audio = [item["audio"].squeeze(0) for item in dataset_items]
+    return {
+        "audio": pad_sequence(audio, batch_first=True, padding_value=0),
+        "audio_length": torch.tensor([waveform.shape[-1] for waveform in audio]),
+        "text": [item["text"] for item in dataset_items],
+        "audio_path": [item["audio_path"] for item in dataset_items],
+        "name": dataset_items[0]["name"],
+        "sample_rate": dataset_items[0]["sample_rate"],
+    }

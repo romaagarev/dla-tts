@@ -1,12 +1,10 @@
 import logging
 import random
+from pathlib import Path
 
 import numpy as np
-import torch
 import torchaudio
 from torch.utils.data import Dataset
-
-from src.text_encoder import CTCTextEncoder
 
 logger = logging.getLogger(__name__)
 
@@ -23,20 +21,17 @@ class BaseDataset(Dataset):
     def __init__(
         self,
         index,
-        text_encoder=None,
-        target_sr=16000,
+        target_sr=22050,
         limit=None,
         max_audio_length=None,
         max_text_length=None,
         shuffle_index=False,
-        instance_transforms=None,
     ):
         """
         Args:
             index (list[dict]): list, containing dict for each element of
                 the dataset. The dict has required metadata information,
                 such as label and object path.
-            text_encoder (CTCTextEncoder): text encoder.
             target_sr (int): supported sample rate.
             limit (int | None): if not None, limit the total number of elements
                 in the dataset to 'limit' elements.
@@ -44,8 +39,6 @@ class BaseDataset(Dataset):
             max_text_length (int): maximum allowed text length.
             shuffle_index (bool): if True, shuffle the index. Uses python
                 random package with seed 42.
-            instance_transforms (dict | None): transforms grouped into
-                wav_transforms and spec_transforms.
         """
         self._assert_index_is_valid(index)
 
@@ -58,11 +51,7 @@ class BaseDataset(Dataset):
 
         self._index: list[dict] = index
 
-        self.text_encoder = text_encoder
         self.target_sr = target_sr
-        instance_transforms = instance_transforms or {}
-        self.wav_transforms = instance_transforms.get("wav_transforms", {})
-        self.spec_transforms = instance_transforms.get("spec_transforms", {})
 
     def __getitem__(self, ind):
         """
@@ -83,18 +72,14 @@ class BaseDataset(Dataset):
         audio_path = data_dict["path"]
         audio = self.load_audio(audio_path)
         text = data_dict["text"]
-        text_encoded = self.text_encoder.encode(text)
 
-        instance_data = {
+        return {
             "audio": audio,
             "text": text,
-            "text_encoded": text_encoded,
             "audio_path": audio_path,
+            "name": data_dict.get("name", Path(audio_path).stem),
+            "sample_rate": self.target_sr,
         }
-
-        instance_data = self.preprocess_data(instance_data)
-
-        return instance_data
 
     def __len__(self):
         """
@@ -110,43 +95,12 @@ class BaseDataset(Dataset):
             audio_tensor = torchaudio.functional.resample(audio_tensor, sr, target_sr)
         return audio_tensor
 
-    def get_spectrogram(self, audio):
-        """
-        Special instance transform with a special key to
-        get spectrogram from audio.
-
-        Args:
-            audio (Tensor): original audio.
-        Returns:
-            spectrogram (Tensor): spectrogram for the audio.
-        """
-        return self.wav_transforms["get_spectrogram"](audio)
-
-    def preprocess_data(self, instance_data):
-        """
-        Preprocess data with instance transforms.
-
-        Apply waveform transforms, create the spectrogram, then apply
-        spectrogram transforms.
-
-        Args:
-            instance_data (dict): dict, containing instance
-                (a single dataset element).
-        Returns:
-            instance_data (dict): dict, containing instance
-                (a single dataset element) (possibly transformed via
-                instance transform).
-        """
-        for transform_name, transform in self.wav_transforms.items():
-            if transform_name != "get_spectrogram":
-                instance_data["audio"] = transform(instance_data["audio"])
-
-        if "get_spectrogram" in self.wav_transforms:
-            instance_data["spectrogram"] = self.get_spectrogram(instance_data["audio"])
-
-        for transform in self.spec_transforms.values():
-            instance_data["spectrogram"] = transform(instance_data["spectrogram"])
-        return instance_data
+    def get_spectrogram(self, batch, acoustic_model=None):
+        """Select generator conditioning before the full recordings are cropped."""
+        return {
+            "spectrogram": batch["target_spectrogram"],
+            "spectrogram_length": batch["spectrogram_length"],
+        }
 
     @staticmethod
     def _filter_records_from_dataset(
@@ -182,23 +136,7 @@ class BaseDataset(Dataset):
         else:
             exceeds_audio_length = False
 
-        initial_size = len(index)
-        if max_text_length is not None:
-            exceeds_text_length = (
-                np.array(
-                    [len(CTCTextEncoder.normalize_text(el["text"])) for el in index]
-                )
-                >= max_text_length
-            )
-            _total = exceeds_text_length.sum()
-            logger.info(
-                f"{_total} ({_total / initial_size:.1%}) records are longer then "
-                f"{max_text_length} characters. Excluding them."
-            )
-        else:
-            exceeds_text_length = False
-
-        records_to_filter = exceeds_text_length | exceeds_audio_length
+        records_to_filter = exceeds_audio_length
 
         if records_to_filter is not False and records_to_filter.any():
             _total = records_to_filter.sum()
