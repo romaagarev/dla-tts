@@ -20,6 +20,7 @@ class LJSpeechDataset(BaseDataset):
         val_size=100,
         test_size=100,
         split_seed=42,
+        min_audio_length=2.0,
         *args,
         **kwargs,
     ):
@@ -30,7 +31,11 @@ class LJSpeechDataset(BaseDataset):
             if data_dir is not None
             else ROOT_PATH / "data/datasets/ljspeech"
         )
-        index = [entry for entry in self._get_or_load_index() if entry["audio_len"] >= 2]
+        index = [
+            entry
+            for entry in self._get_or_load_index()
+            if entry["audio_len"] >= min_audio_length
+        ]
         train_size = len(index) - val_size - test_size
 
         random.Random(split_seed).shuffle(index)
