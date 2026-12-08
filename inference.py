@@ -34,7 +34,12 @@ def main(config):
 
     # setup data_loader instances
     # batch_transforms should be put on device
-    dataloaders, batch_transforms = get_dataloaders(config, text_encoder, device)
+    dataloaders, batch_transforms = get_dataloaders(config, device)
+    acoustic_model = (
+        instantiate(config.acoustic_model, device=device)
+        if config.get("acoustic_model") is not None
+        else None
+    )
 
     # build model architecture, then print to console
     model = instantiate(config.model, n_tokens=len(text_encoder)).to(device)
@@ -62,6 +67,7 @@ def main(config):
         save_path=save_path,
         metrics=metrics,
         skip_model_load=False,
+        acoustic_model=acoustic_model,
     )
 
     logs = inferencer.run_inference()
