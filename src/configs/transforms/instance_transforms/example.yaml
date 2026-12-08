@@ -1,12 +1,13 @@
 train:
-  get_spectrogram: # special key for getting spectrogram
-    _target_: torchaudio.transforms.MelSpectrogram
-    sample_rate: 16000
-  audio: # name of the tensor on which we apply transform
-    _target_: torchvision.transforms.v2.Compose
-    transforms:
-      - _target_: src.transforms.wav_augs.Gain
+  wav_transforms:
+    get_spectrogram:
+      _target_: src.model.melspectrogram.MelSpectrogram
+      config:
+        _target_: src.model.melspectrogram.MelSpectrogramConfig
+    audio:
+      _target_: src.transforms.wav_augs.Gain
+  spec_transforms: {}
 inference:
-  get_spectrogram:
-    _target_: torchaudio.transforms.MelSpectrogram
-    sample_rate: 16000
+  wav_transforms:
+    get_spectrogram: ${transforms.instance_transforms.train.wav_transforms.get_spectrogram}
+  spec_transforms: {}

@@ -1,0 +1,28 @@
+train:
+  wav_transforms:
+    get_spectrogram:
+      _target_: src.model.melspectrogram.MelSpectrogram
+      config:
+        _target_: src.model.melspectrogram.MelSpectrogramConfig
+    audio:
+      _target_: torch.nn.Sequential
+      _args_:
+        - _target_: src.transforms.wav_augs.Gain
+          min_gain_in_db: -1.0
+          max_gain_in_db: 1.0
+          p: 0.5
+          mode: per_example
+          output_type: tensor
+        - _target_: src.transforms.wav_augs.AddNoise
+          min_snr: 40
+          max_snr: 50
+  spec_transforms:
+    spectrogram:
+      _target_: src.transforms.spec_augs.SpecAugment
+      freq_mask_param: 3
+      time_mask_param: 5
+      time_mask_ratio: 0.03
+inference:
+  wav_transforms:
+    get_spectrogram: ${transforms.instance_transforms.train.wav_transforms.get_spectrogram}
+  spec_transforms: {}
