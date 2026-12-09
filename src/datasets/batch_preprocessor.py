@@ -74,6 +74,7 @@ class BatchPreprocessor(nn.Module):
         frames_per_segment = self.segment_size // self.hop_length
         audio_segments = []
         spectrogram_segments = []
+        target_spectrogram_segments = []
         for audio, audio_length, spectrogram in zip(
             batch["audio"],
             batch["audio_length"],
@@ -91,13 +92,15 @@ class BatchPreprocessor(nn.Module):
             spectrogram_segments.append(
                 spectrogram[:, start : start + frames_per_segment]
             )
+            target_spectrogram_segments.append(
+                self.crop_spectrogram(
+                    spectrogram[:, start : start + frames_per_segment + 1]
+                )
+            )
 
         batch["audio"] = torch.stack(audio_segments).unsqueeze(1)
         batch["spectrogram"] = torch.stack(spectrogram_segments)
-
-        batch["target_spectrogram"] = self.crop_spectrogram(
-            self.wav_transforms["get_spectrogram"](batch["audio"].squeeze(1))
-        )
+        batch["target_spectrogram"] = torch.stack(target_spectrogram_segments)
         batch["audio"] = self.crop_audio(batch["audio"])
         batch["audio_length"] = torch.full_like(
             batch["audio_length"], batch["audio"].shape[-1]
