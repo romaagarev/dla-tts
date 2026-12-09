@@ -2,7 +2,8 @@ train:
   _target_: src.datasets.LJSpeechDataset
   part: train
   data_dir: data/datasets/ljspeech
-  p: 0.5
+  p: 0.2
+  min_audio_length: 5.0
   val_size: 300
   test_size: 0
   split_seed: ${trainer.seed}
@@ -12,6 +13,7 @@ val:
   part: val
   data_dir: ${datasets.train.data_dir}
   p: 0.0
+  min_audio_length: ${datasets.train.min_audio_length}
   val_size: ${datasets.train.val_size}
   test_size: ${datasets.train.test_size}
   split_seed: ${datasets.train.split_seed}

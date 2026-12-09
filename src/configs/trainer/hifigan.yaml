@@ -4,6 +4,8 @@ n_epochs: 400
 epoch_len: 200
 device_tensors: ["audio", "audio_length"]
 resume_from: null # null or path to the checkpoint dir with *.pth and config.yaml
+from_pretrained: saved/pretrained/first_run_best_epoch355.pth
+load_pretrained_optimizer: true
 device: auto # device name or "auto"
 override: False # if True, will override the previous run with the same name
 monitor: "min val_loss_mel" # "off" or "max/min metric_name", i.e. our goal is to maximize/minimize metric

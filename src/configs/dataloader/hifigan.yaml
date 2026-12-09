@@ -1,6 +1,6 @@
 _target_: torch.utils.data.DataLoader
-batch_size: 20
-segment_size: 44032
+batch_size: 8
+segment_size: 110080
 context_frames: 16
 num_workers: 2
 pin_memory: True
