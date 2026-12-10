@@ -1,0 +1,12 @@
+defaults:
+  - model: generator
+  - mel_spectrogram: default
+  - synthesis: text
+  - _self_
+
+checkpoint: ???
+input_dir: null
+text: null
+output_dir: ???
+device: auto
+seed: 1

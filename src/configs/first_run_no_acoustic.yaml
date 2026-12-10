@@ -1,0 +1,14 @@
+defaults:
+  - model: hifigan
+  - writer: first_run_no_acoustic
+  - metrics: hifigan
+  - datasets: first_run_no_acoustic
+  - dataloader: first_run_no_acoustic
+  - transforms: first_run_no_acoustic
+  - optimizer: first_run_no_acoustic
+  - lr_scheduler: warmup_cosine
+  - loss_function: hifigan
+  - trainer: first_run_no_acoustic
+  - _self_
+
+acoustic_model: null

@@ -10,6 +10,7 @@ class AcousticModel(nn.Module):
         source: str = "speechbrain/tts-tacotron2-ljspeech",
         savedir: str = "saved/acoustic_model",
         device: str = "cpu",
+        max_decoder_steps: int | None = None,
     ):
         super().__init__()
 
@@ -18,6 +19,8 @@ class AcousticModel(nn.Module):
             savedir=savedir,
             run_opts={"device": device},
         )
+        if max_decoder_steps is not None:
+            self.model.mods.model.decoder.max_decoder_steps = max_decoder_steps
         self.model.requires_grad_(False)
         self.eval()
 

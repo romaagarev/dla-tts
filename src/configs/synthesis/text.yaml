@@ -1,0 +1,8 @@
+defaults:
+  - /datasets@dataset: custom_dir
+  - /acoustic_model@acoustic_model: tacotron2
+  - _self_
+
+mode: text
+acoustic_model:
+  max_decoder_steps: 4000

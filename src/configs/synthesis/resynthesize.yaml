@@ -1,0 +1,5 @@
+defaults:
+  - /datasets@dataset: custom_dir_audio
+  - _self_
+
+mode: resynthesize

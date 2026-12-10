@@ -1,0 +1,11 @@
+_target_: src.model.melspectrogram.MelSpectrogram
+config:
+  _target_: src.model.melspectrogram.MelSpectrogramConfig
+  sr: 22050
+  win_length: 1024
+  hop_length: 256
+  n_fft: 1024
+  f_min: 0
+  f_max: 8000
+  n_mels: 80
+  power: 1.0

@@ -1,0 +1,16 @@
+log_step: 50
+eval_step: 5
+n_epochs: 400
+epoch_len: 200
+max_grad_norm: 2000
+device_tensors: ["audio", "audio_length"]
+resume_from: null
+from_pretrained: null
+load_pretrained_optimizer: false
+device: auto
+override: False
+monitor: "min val_loss_mel"
+save_period: 5
+early_stop: ${trainer.n_epochs}
+save_dir: "saved"
+seed: 1
