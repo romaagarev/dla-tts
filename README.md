@@ -1,79 +1,65 @@
-# Automatic Speech Recognition (ASR) with PyTorch
+# HiFi-GAN
 
-<p align="center">
-  <a href="#about">About</a> •
-  <a href="#installation">Installation</a> •
-  <a href="#how-to-use">How To Use</a> •
-  <a href="#credits">Credits</a> •
-  <a href="#license">License</a>
-</p>
+HiFi-GAN V1 для синтеза по тексту.
+Для инференса используется результат обучения **five_seconds, эпоха 322**.
 
-## About
 
-This repository contains a template for solving ASR task with PyTorch. This template branch is a part of the [HSE DLA course](https://github.com/markovka17/dla) ASR homework. Some parts of the code are missing (or do not follow the most optimal design choices...) and students are required to fill these parts themselves (as well as writing their own models, etc.).
-
-See the task assignment [here](https://github.com/markovka17/dla/tree/2024/hw1_asr).
-
-## Installation
-
-Follow these steps to install the project:
-
-0. (Optional) Create and activate new environment using [`conda`](https://conda.io/projects/conda/en/latest/user-guide/getting-started.html) or `venv` ([`+pyenv`](https://github.com/pyenv/pyenv)).
-
-   a. `conda` version:
-
-   ```bash
-   # create env
-   conda create -n project_env python=PYTHON_VERSION
-
-   # activate env
-   conda activate project_env
-   ```
-
-   b. `venv` (`+pyenv`) version:
-
-   ```bash
-   # create env
-   ~/.pyenv/versions/PYTHON_VERSION/bin/python3 -m venv project_env
-
-   # alternatively, using default python version
-   python3 -m venv project_env
-
-   # activate env
-   source project_env/bin/activate
-   ```
-
-1. Install all required packages
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. Install `pre-commit`:
-   ```bash
-   pre-commit install
-   ```
-
-## How To Use
-
-To train a model, run the following command:
+## Веса и логи
 
 ```bash
-python3 train.py -cn=CONFIG_NAME HYDRA_CONFIG_ARGUMENTS
+python download.py checkpoint --url https://disk.yandex.ru/d/PLFilvCRrvjs-Q \
+  --output saved/checkpoint-epoch322.pth
 ```
 
-Where `CONFIG_NAME` is a config from `src/configs` and `HYDRA_CONFIG_ARGUMENTS` are optional arguments.
+Веса сохраняются в `saved/checkpoint-epoch322.pth`.
+Tacotron2 и NISQA скачиваются автоматически при первом использовании.
+Ссылка на чекпоинт в demo задаётся прямо в `CHECKPOINT_URL`.
 
-To run inference (evaluate the model or save predictions):
+Логи обучения: [first_run](https://www.comet.com/roman-agarev/tts-hifigan/38ky5x1n5wsnkebvqnwhn6vtfnoj8fkm),
+[five_seconds](https://www.comet.com/roman-agarev/tts-hifigan/mjlwxsmocw0weshoai654vgjth3jmqjc).
+
+## Синтез
+
+Текстовый датасет:
+
+```text
+dataset/
+└── transcriptions/
+    ├── sample_1.txt
+    └── sample_2.txt
+```
 
 ```bash
-python3 inference.py HYDRA_CONFIG_ARGUMENTS
+python synthesize.py synthesis=text \
+  checkpoint=saved/checkpoint-epoch322.pth \
+  input_dir=/path/to/dataset output_dir=data/generated/text
 ```
 
-## Credits
+Отдельный текст:
 
-This repository is based on a [PyTorch Project Template](https://github.com/Blinorot/pytorch_project_template).
+```bash
+python synthesize.py synthesis=text \
+  checkpoint=saved/checkpoint-epoch322.pth \
+  'text="This is a short speech synthesis example."' \
+  output_dir=data/generated/prompt
+```
 
-## License
+Восстановление из mel исходного аудио; `input_dir` содержит только аудиофайлы:
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](/LICENSE)
+```bash
+python synthesize.py synthesis=resynthesize \
+  checkpoint=saved/checkpoint-epoch322.pth \
+  input_dir=/path/to/audio output_dir=data/generated/resynthesize
+```
+
+Результат — полные WAV 22050 Гц.
+
+## Neural MOS
+
+```bash
+python evaluate.py --audio-dir data/generated/text \
+  --output data/generated/text/nisqa.json
+```
+
+Выводит MOS от NISQA-TTS по каждой записи и среднее, сохраняет JSON. 
+
